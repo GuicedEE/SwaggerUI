@@ -13,6 +13,8 @@ import java.time.Duration;
 import java.time.temporal.ChronoUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 public class SwaggerUITest
 {
@@ -45,6 +47,19 @@ public class SwaggerUITest
         System.out.println("Response body (first 500): " + response.body().substring(0, Math.min(500, response.body().length())));
 
         assertEquals(200, response.statusCode());
+        // Exercise multi-chunk assets and verify every byte, including the final short chunk.
+        Module assets = ModuleLayer.boot().findModule("com.guicedee.swaggerui").orElseThrow();
+        for (String file : new String[]{"swagger-ui-bundle.js", "swagger-ui.css", "favicon-16x16.png"}) {
+            var asset = client.send(HttpRequest.newBuilder(URI.create("http://localhost:8080/swagger/" + file))
+                    .timeout(Duration.ofSeconds(10)).GET().build(), HttpResponse.BodyHandlers.ofByteArray());
+            assertEquals(200, asset.statusCode(), file);
+            try (var expected = assets.getResourceAsStream("swagger/" + file)) {
+                assertNotNull(expected, file);
+                assertArrayEquals(expected.readAllBytes(), asset.body(), file);
+            }
+        }
+        assertEquals(404, client.send(HttpRequest.newBuilder(URI.create("http://localhost:8080/swagger/absent.js"))
+                .GET().build(), HttpResponse.BodyHandlers.discarding()).statusCode());
     }
 
     public static void main(String[] args)

@@ -104,6 +104,21 @@ The following Swagger UI files are bundled in the JAR at `src/main/resources/swa
 | `favicon-16x16.png` / `favicon-32x32.png` | Favicons |
 | `oauth2-redirect.html` | OAauth 2 redirect handler |
 
+Classpath assets are streamed in bounded chunks using Vert.x worker reads and asynchronous HTTP
+writes. The handler waits for each write before reading the next chunk and closes the resource
+after completion or failure; it does not allocate response buffers the size of an entire bundle.
+
+Native metadata includes the default page's runtime assets, favicons and OAuth redirect scripts.
+The JAR still contains all distribution files. Native images omit source maps and alternate ES
+bundles by default; a custom UI can opt them back in with application reachability metadata:
+
+```json
+{"resources":[{"module":"com.guicedee.swaggerui","glob":"swagger/**"}]}
+```
+
+For a custom resource root or index page, register those resources in the consuming native
+application's metadata as well. Runtime route, resource-root and cache configuration still apply.
+
 ## Configuration
 
 All configuration is driven by system properties with automatic environment variable fallbacks (via `Environment.getSystemPropertyOrEnvironment`).

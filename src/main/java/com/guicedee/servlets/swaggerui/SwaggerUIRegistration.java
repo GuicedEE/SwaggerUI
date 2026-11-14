@@ -5,6 +5,10 @@ import com.guicedee.vertx.web.spi.VertxRouterConfigurator;
 import io.vertx.core.http.MimeMapping;
 import io.vertx.ext.web.Router;
 import lombok.extern.log4j.Log4j2;
+import java.io.InputStream;
+import io.vertx.core.Future;
+import io.vertx.core.buffer.Buffer;
+import io.vertx.ext.web.RoutingContext;
 
 /**
  * Registers the Swagger UI static content with a Vert.x {@link Router}.
@@ -119,25 +123,35 @@ public class SwaggerUIRegistration implements VertxRouterConfigurator<SwaggerUIR
             }
 
             String resource = resourceRoot + "/" + path;
+            String contentType = MimeMapping.mimeTypeForFilename(path);
 
-            try (var in = swaggerModule.getResourceAsStream(resource)) {
+            ctx.vertx().executeBlocking(() -> swaggerModule.getResourceAsStream(resource)).compose(in -> {
                 if (in == null) {
-                    ctx.response().setStatusCode(404).end();
-                    return;
+                    return ctx.response().setStatusCode(404).end();
                 }
                 var response = ctx.response()
-                        .putHeader("content-type", MimeMapping.mimeTypeForFilename(path));
+                        .setChunked(true)
+                        .putHeader("content-type", contentType);
                 if (cacheEnabled) {
                     response.putHeader("cache-control", "public, max-age=" + maxAge);
                 }
-                response.end(io.vertx.core.buffer.Buffer.buffer(in.readAllBytes()));
-            } catch (Exception e) {
-                ctx.fail(e);
-            }
+                return writeChunks(ctx, in).eventually(() -> ctx.vertx().executeBlocking(() -> {
+                    in.close();
+                    return null;
+                }));
+            }).onFailure(ctx::fail);
         });
 
 
         return router;
+    }
+
+    private static Future<Void> writeChunks(RoutingContext context, InputStream input) {
+        // Classpath resources may be compressed JAR entries. Read on a worker, then wait
+        // for each asynchronous write before reading more, bounding transient asset buffers.
+        return context.vertx().executeBlocking(() -> input.readNBytes(32 * 1024)).compose(bytes ->
+                bytes.length == 0 ? context.response().end() : context.response().write(Buffer.buffer(bytes))
+                        .compose(ignored -> writeChunks(context, input)));
     }
 
     private static String normalizeRoute(String route) {

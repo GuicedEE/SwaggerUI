@@ -1,0 +1,14 @@
+{
+  "resources": [
+    { "module": "com.guicedee.swaggerui", "glob": "swagger/index.html" },
+    { "module": "com.guicedee.swaggerui", "glob": "swagger/index.css" },
+    { "module": "com.guicedee.swaggerui", "glob": "swagger/swagger-initializer.js" },
+    { "module": "com.guicedee.swaggerui", "glob": "swagger/swagger-ui.css" },
+    { "module": "com.guicedee.swaggerui", "glob": "swagger/swagger-ui-bundle.js" },
+    { "module": "com.guicedee.swaggerui", "glob": "swagger/swagger-ui-standalone-preset.js" },
+    { "module": "com.guicedee.swaggerui", "glob": "swagger/oauth2-redirect.html" },
+    { "module": "com.guicedee.swaggerui", "glob": "swagger/oauth2-redirect.js" },
+    { "module": "com.guicedee.swaggerui", "glob": "swagger/favicon-16x16.png" },
+    { "module": "com.guicedee.swaggerui", "glob": "swagger/favicon-32x32.png" }
+  ]
+}

@@ -1,5 +1,3 @@
-import com.guicedee.client.services.config.IGuiceScanModuleInclusions;
-import com.guicedee.servlets.swaggerui.SwaggerUIInclusion;
 import com.guicedee.servlets.swaggerui.SwaggerUIRegistration;
 
 open module com.guicedee.swaggerui {
@@ -7,6 +5,8 @@ open module com.guicedee.swaggerui {
     requires static lombok;
 
     provides com.guicedee.vertx.web.spi.VertxRouterConfigurator with SwaggerUIRegistration;
-    provides IGuiceScanModuleInclusions with SwaggerUIInclusion;
 
+    provides com.guicedee.client.services.config.IGuiceScanModuleExclusions with com.guicedee.servlets.swaggerui.SwaggerUIExclusion;
+
+    provides com.guicedee.client.services.config.IGuiceScanJarExclusions with com.guicedee.servlets.swaggerui.SwaggerUIExclusion;
 }
