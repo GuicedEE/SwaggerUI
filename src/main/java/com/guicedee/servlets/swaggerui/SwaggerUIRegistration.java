@@ -35,8 +35,7 @@ import io.vertx.ext.web.RoutingContext;
 @Log4j2
 public class SwaggerUIRegistration implements VertxRouterConfigurator<SwaggerUIRegistration> {
     @Override
-    public Integer sortOrder()
-    {
+    public Integer sortOrder() {
         return Integer.MAX_VALUE - 100;
     }
 
@@ -78,9 +77,7 @@ public class SwaggerUIRegistration implements VertxRouterConfigurator<SwaggerUIR
         // Strip trailing /* for path prefix extraction
         String pathPrefix = routePrefix.endsWith("/*")
                 ? routePrefix.substring(0, routePrefix.length() - 1)
-                : routePrefix.endsWith("*")
-                ? routePrefix.substring(0, routePrefix.length() - 1)
-                : routePrefix;
+                : routePrefix.endsWith("*") ? routePrefix.substring(0, routePrefix.length() - 1) : routePrefix;
         if (!pathPrefix.startsWith("/")) {
             pathPrefix = "/" + pathPrefix;
         }
@@ -96,7 +93,11 @@ public class SwaggerUIRegistration implements VertxRouterConfigurator<SwaggerUIR
         // resolves resources within the module's own namespace.
         Module swaggerModule = SwaggerUIRegistration.class.getModule();
 
-        log.info("📋 Registering Swagger UI route: {} with prefix: {} resourceRoot: {}", route, pathPrefix, resourceRoot);
+        log.info(
+                "📋 Registering Swagger UI route: {} with prefix: {} resourceRoot: {}",
+                route,
+                pathPrefix,
+                resourceRoot);
         log.debug("📦 Module: {}, isNamed: {}", swaggerModule.getName(), swaggerModule.isNamed());
         // Quick probe of the resource
         try {
@@ -111,9 +112,7 @@ public class SwaggerUIRegistration implements VertxRouterConfigurator<SwaggerUIR
         router.get(route).handler(ctx -> {
             log.trace("🌐 Handler invoked for: {}", ctx.normalizedPath());
             String normalisedPath = ctx.normalizedPath();
-            String path = normalisedPath.length() > prefix.length()
-                    ? normalisedPath.substring(prefix.length())
-                    : "";
+            String path = normalisedPath.length() > prefix.length() ? normalisedPath.substring(prefix.length()) : "";
             // Strip leading slash from path
             if (path.startsWith("/")) {
                 path = path.substring(1);
@@ -125,23 +124,24 @@ public class SwaggerUIRegistration implements VertxRouterConfigurator<SwaggerUIR
             String resource = resourceRoot + "/" + path;
             String contentType = MimeMapping.mimeTypeForFilename(path);
 
-            ctx.vertx().executeBlocking(() -> swaggerModule.getResourceAsStream(resource)).compose(in -> {
-                if (in == null) {
-                    return ctx.response().setStatusCode(404).end();
-                }
-                var response = ctx.response()
-                        .setChunked(true)
-                        .putHeader("content-type", contentType);
-                if (cacheEnabled) {
-                    response.putHeader("cache-control", "public, max-age=" + maxAge);
-                }
-                return writeChunks(ctx, in).eventually(() -> ctx.vertx().executeBlocking(() -> {
-                    in.close();
-                    return null;
-                }));
-            }).onFailure(ctx::fail);
+            ctx.vertx()
+                    .executeBlocking(() -> swaggerModule.getResourceAsStream(resource))
+                    .compose(in -> {
+                        if (in == null) {
+                            return ctx.response().setStatusCode(404).end();
+                        }
+                        var response = ctx.response().setChunked(true).putHeader("content-type", contentType);
+                        if (cacheEnabled) {
+                            response.putHeader("cache-control", "public, max-age=" + maxAge);
+                        }
+                        return writeChunks(ctx, in)
+                                .eventually(() -> ctx.vertx().executeBlocking(() -> {
+                                    in.close();
+                                    return null;
+                                }));
+                    })
+                    .onFailure(ctx::fail);
         });
-
 
         return router;
     }
@@ -149,9 +149,13 @@ public class SwaggerUIRegistration implements VertxRouterConfigurator<SwaggerUIR
     private static Future<Void> writeChunks(RoutingContext context, InputStream input) {
         // Classpath resources may be compressed JAR entries. Read on a worker, then wait
         // for each asynchronous write before reading more, bounding transient asset buffers.
-        return context.vertx().executeBlocking(() -> input.readNBytes(32 * 1024)).compose(bytes ->
-                bytes.length == 0 ? context.response().end() : context.response().write(Buffer.buffer(bytes))
-                        .compose(ignored -> writeChunks(context, input)));
+        return context.vertx()
+                .executeBlocking(() -> input.readNBytes(32 * 1024))
+                .compose(bytes -> bytes.length == 0
+                        ? context.response().end()
+                        : context.response()
+                                .write(Buffer.buffer(bytes))
+                                .compose(ignored -> writeChunks(context, input)));
     }
 
     private static String normalizeRoute(String route) {
@@ -178,7 +182,7 @@ public class SwaggerUIRegistration implements VertxRouterConfigurator<SwaggerUIR
 
     private static boolean readBoolean(String key, boolean defaultValue) {
         String value = getConfigValue(key);
-        return Strings.isNullOrEmpty(value)? defaultValue : Boolean.parseBoolean(value.trim());
+        return Strings.isNullOrEmpty(value) ? defaultValue : Boolean.parseBoolean(value.trim());
     }
 
     private static long readLong(String key, long defaultValue) {
