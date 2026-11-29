@@ -27,7 +27,7 @@ Built on [Swagger UI](https://swagger.io/tools/swagger-ui/)   [Vert.x](https://
 <summary>Gradle (Kotlin DSL)</summary>
 
 ```kotlin
-implementation("guiced.net:swagger-ui:2.6.0")
+implementation("guiced.net:swagger-ui:2.7.0-SNAPSHOT")
 ```
 </details>
 
