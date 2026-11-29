@@ -1,4 +1,4 @@
-name: GuicedEE Swagger UI
+name: Guiced Swagger UI
 on:
   workflow_dispatch:
     inputs:

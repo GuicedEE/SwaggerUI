@@ -11,7 +11,7 @@
     <packaging>jar</packaging>
     <version>2.7.0-SNAPSHOT</version>
     <name>Guiced Swagger UI</name>
-    <description>Installs a Swagger-UI endpoint into GuicedEE</description>
+    <description>Installs a Swagger-UI endpoint into Guiced</description>
     <url>https://guicedee.com</url>
     <licenses>
         <license>
