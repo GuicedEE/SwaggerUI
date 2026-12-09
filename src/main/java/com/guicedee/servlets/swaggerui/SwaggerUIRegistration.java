@@ -140,7 +140,10 @@ public class SwaggerUIRegistration implements VertxRouterConfigurator<SwaggerUIR
                                     return null;
                                 }));
                     })
-                    .onFailure(ctx::fail);
+                    .onFailure(failure -> {
+                        // a client that went away, or a destroy that closed the connection, is not a server error
+                        if (!ctx.response().closed()) ctx.fail(failure);
+                    });
         });
 
         return router;
