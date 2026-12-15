@@ -28,7 +28,8 @@ public class SwaggerUIResetTest {
     private static final String HOST = "127.0.0.1";
     private static final String[] KEYS = {
         "HTTP_HOST", "HTTP_PORT", "HTTP_ENABLED", "HTTPS_ENABLED", "GUICEDEE_DISCOVERY_MODE",
-        "guicedee.swaggerui.enabled", "guicedee.swaggerui.route", "guicedee.swaggerui.cache.enabled"
+        "guicedee.swaggerui.enabled", "guicedee.swaggerui.route", "guicedee.swaggerui.cache.enabled",
+        "guicedee.swaggerui.indexPage"
     };
 
     private static int freePort() throws Exception {
@@ -88,13 +89,19 @@ public class SwaggerUIResetTest {
             assertRefused(portA);
 
             // ---- B: /docs-b without caching
-            System.setProperty("guicedee.swaggerui.route", "/docs-b/*");
+            System.setProperty("guicedee.swaggerui.route", "docs-b");
             System.setProperty("guicedee.swaggerui.cache.enabled", "false");
+            System.setProperty("guicedee.swaggerui.indexPage", "oauth2-redirect.html");
             start(portB);
             assertRefused(portA);
             var b = get(client, portB, "/docs-b/index.html");
             assertEquals(200, b.statusCode());
             assertTrue(b.headers().firstValue("cache-control").isEmpty(), "A's cache policy survived into B");
+            var index = get(client, portB, "/docs-b/");
+            var redirect = get(client, portB, "/docs-b/oauth2-redirect.html");
+            assertEquals(200, index.statusCode());
+            assertEquals(200, redirect.statusCode());
+            assertEquals(redirect.body(), index.body());
             assertEquals(404, get(client, portB, "/docs-a/index.html").statusCode(), "A's route answered in B");
             IGuiceContext.instance().destroy();
             assertRefused(portB);

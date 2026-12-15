@@ -3,73 +3,64 @@ package com.guicedee.servlets.swaggerui.tests;
 import com.guicedee.client.IGuiceContext;
 import org.junit.jupiter.api.Test;
 
-import java.io.IOException;
 import java.net.URI;
-import java.net.URISyntaxException;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
-import java.time.temporal.ChronoUnit;
+import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 public class SwaggerUITest {
+    private static final String SWAGGER_URL = "http://localhost:8080/swagger/";
+    private static final String ROUTE_PROPERTY = "guicedee.swaggerui.route";
+
     @Test
-    public void testSwagger() throws URISyntaxException, IOException, InterruptedException {
-        System.out.println("Starting...");
-        IGuiceContext.registerModule("guiced.swagger.ui.tests");
-        IGuiceContext.instance().inject();
+    public void testSwagger() throws Exception {
+        String previousRoute = System.setProperty(ROUTE_PROPERTY, "   ");
+        try (var client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build()) {
+            IGuiceContext.registerModule("guiced.swagger.ui.tests");
+            var context = IGuiceContext.instance();
+            context.inject();
+            context.getLoadingFinished().toCompletionStage().toCompletableFuture().get(15, TimeUnit.SECONDS);
 
-        // Diagnostic: check classpath resolution
-        System.out.println("Resource via TCCL: "
-                + Thread.currentThread().getContextClassLoader().getResource("swagger/index.html"));
-        var stream = Thread.currentThread().getContextClassLoader().getResourceAsStream("swagger/index.html");
-        System.out.println("ResourceAsStream via TCCL: " + stream);
-        if (stream != null) stream.close();
+            Module assets = ModuleLayer.boot().findModule("com.guicedee.swaggerui").orElseThrow();
+            assertAsset(client, assets, "", "index.html");
+            assertEquals("public, max-age=86400", client.send(request("index.html"),
+                    HttpResponse.BodyHandlers.discarding()).headers().firstValue("cache-control").orElseThrow());
 
-        Thread.sleep(1000);
-
-        // Do stuff
-        HttpClient client = HttpClient.newBuilder()
-                .connectTimeout(Duration.of(5, ChronoUnit.SECONDS))
-                .build();
-        HttpResponse<String> response = client.send(
-                HttpRequest.newBuilder()
-                        .GET()
-                        .uri(new URI("http://localhost:8080/swagger/index.html"))
-                        .build(),
-                HttpResponse.BodyHandlers.ofString());
-        System.out.println("Response status: " + response.statusCode());
-        System.out.println("Response body (first 500): "
-                + response.body().substring(0, Math.min(500, response.body().length())));
-
-        assertEquals(200, response.statusCode());
-        // Exercise multi-chunk assets and verify every byte, including the final short chunk.
-        Module assets = ModuleLayer.boot().findModule("com.guicedee.swaggerui").orElseThrow();
-        for (String file : new String[] {"swagger-ui-bundle.js", "swagger-ui.css", "favicon-16x16.png"}) {
-            var asset = client.send(
-                    HttpRequest.newBuilder(URI.create("http://localhost:8080/swagger/" + file))
-                            .timeout(Duration.ofSeconds(10))
-                            .GET()
-                            .build(),
-                    HttpResponse.BodyHandlers.ofByteArray());
-            assertEquals(200, asset.statusCode(), file);
-            try (var expected = assets.getResourceAsStream("swagger/" + file)) {
-                assertNotNull(expected, file);
-                assertArrayEquals(expected.readAllBytes(), asset.body(), file);
+            // Exercise multi-chunk assets and verify every byte, including the final short chunk.
+            for (String file : new String[] {"index.html", "swagger-ui-bundle.js", "swagger-ui.css", "favicon-16x16.png"}) {
+                assertAsset(client, assets, file, file);
+            }
+            assertEquals(404, client.send(request("absent.js"), HttpResponse.BodyHandlers.discarding()).statusCode());
+        } finally {
+            try {
+                IGuiceContext.instance().destroy();
+            } finally {
+                if (previousRoute == null) {
+                    System.clearProperty(ROUTE_PROPERTY);
+                } else {
+                    System.setProperty(ROUTE_PROPERTY, previousRoute);
+                }
             }
         }
-        assertEquals(
-                404,
-                client.send(
-                                HttpRequest.newBuilder(URI.create("http://localhost:8080/swagger/absent.js"))
-                                        .GET()
-                                        .build(),
-                                HttpResponse.BodyHandlers.discarding())
-                        .statusCode());
+    }
+
+    private static void assertAsset(HttpClient client, Module assets, String path, String file) throws Exception {
+        var asset = client.send(request(path), HttpResponse.BodyHandlers.ofByteArray());
+        assertEquals(200, asset.statusCode(), path);
+        try (var expected = assets.getResourceAsStream("swagger/" + file)) {
+            assertNotNull(expected, file);
+            assertArrayEquals(expected.readAllBytes(), asset.body(), file);
+        }
+    }
+
+    private static HttpRequest request(String path) {
+        return HttpRequest.newBuilder(URI.create(SWAGGER_URL + path)).timeout(Duration.ofSeconds(10)).build();
     }
 
     public static void main(String[] args) {

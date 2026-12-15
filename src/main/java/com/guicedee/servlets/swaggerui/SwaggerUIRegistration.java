@@ -2,13 +2,14 @@ package com.guicedee.servlets.swaggerui;
 
 import com.google.common.base.Strings;
 import com.guicedee.vertx.web.spi.VertxRouterConfigurator;
-import io.vertx.core.http.MimeMapping;
-import io.vertx.ext.web.Router;
-import lombok.extern.log4j.Log4j2;
-import java.io.InputStream;
 import io.vertx.core.Future;
 import io.vertx.core.buffer.Buffer;
+import io.vertx.core.http.MimeMapping;
+import io.vertx.ext.web.Router;
 import io.vertx.ext.web.RoutingContext;
+import lombok.extern.log4j.Log4j2;
+
+import java.io.InputStream;
 
 /**
  * Registers the Swagger UI static content with a Vert.x {@link Router}.
@@ -57,10 +58,15 @@ public class SwaggerUIRegistration implements VertxRouterConfigurator<SwaggerUIR
     public static final boolean DEFAULT_DIRECTORY_LISTING = false;
     public static final String DEFAULT_INDEX_PAGE = "index.html";
 
+    // HTTP and JPMS resource names both use a forward slash on every platform.
+    private static final String PATH_SEPARATOR = "/";
+    private static final String ROUTE_WILDCARD = PATH_SEPARATOR + "*";
+    private static final Module SWAGGER_MODULE = SwaggerUIRegistration.class.getModule();
+
     /**
      * Adds the Swagger UI static handler to the supplied router.
      * <p>
-     * Uses direct classpath resource loading via the module's {@link ClassLoader}
+     * Uses direct classpath resource loading via {@link Module#getResourceAsStream(String)}
      * to serve files, which is compatible with JPMS where the Vert.x
      * static handler file resolver cannot access module resources.
      * </p>
@@ -73,80 +79,57 @@ public class SwaggerUIRegistration implements VertxRouterConfigurator<SwaggerUIR
         if (!readBoolean(PROPERTY_ENABLED, DEFAULT_ENABLED)) {
             return router;
         }
-        String routePrefix = readString(PROPERTY_ROUTE, DEFAULT_ROUTE);
-        // Strip trailing /* for path prefix extraction
-        String pathPrefix = routePrefix.endsWith("/*")
-                ? routePrefix.substring(0, routePrefix.length() - 1)
-                : routePrefix.endsWith("*") ? routePrefix.substring(0, routePrefix.length() - 1) : routePrefix;
-        if (!pathPrefix.startsWith("/")) {
-            pathPrefix = "/" + pathPrefix;
-        }
-        String route = normalizeRoute(routePrefix);
+        String configuredRoute = readString(PROPERTY_ROUTE, DEFAULT_ROUTE);
+        String routePath = normalizeRoutePath(configuredRoute);
+        String prefix = routePath.endsWith("*") ? routePath.substring(0, routePath.length() - 1) : routePath;
+        String route = wildcardRoute(routePath);
         String resourceRoot = readString(PROPERTY_RESOURCE_ROOT, DEFAULT_RESOURCE_ROOT);
         String indexPage = readString(PROPERTY_INDEX_PAGE, DEFAULT_INDEX_PAGE);
         long maxAge = readLong(PROPERTY_CACHE_MAX_AGE_SECONDS, DEFAULT_CACHE_MAX_AGE_SECONDS);
-        boolean cacheEnabled = readBoolean(PROPERTY_CACHE_ENABLED, DEFAULT_CACHE_ENABLED);
+        String cacheControl = readBoolean(PROPERTY_CACHE_ENABLED, DEFAULT_CACHE_ENABLED)
+                ? "public, max-age=" + maxAge : null;
 
-        // Use Module.getResourceAsStream() — in JPMS, non-package resources
-        // (like swagger/) are encapsulated and not accessible via ClassLoader
-        // from other modules. Module.getResourceAsStream() works because it
-        // resolves resources within the module's own namespace.
-        Module swaggerModule = SwaggerUIRegistration.class.getModule();
-
-        log.info(
-                "📋 Registering Swagger UI route: {} with prefix: {} resourceRoot: {}",
-                route,
-                pathPrefix,
-                resourceRoot);
-        log.debug("📦 Module: {}, isNamed: {}", swaggerModule.getName(), swaggerModule.isNamed());
-        // Quick probe of the resource
-        try {
-            var probe = swaggerModule.getResourceAsStream(resourceRoot + "/" + indexPage);
-            log.debug("🔍 Probe {}/{} => {}", resourceRoot, indexPage, probe);
-            if (probe != null) probe.close();
-        } catch (Exception e) {
-            log.warn("⚠️ Probe failed: {}", e.getMessage());
-        }
-
-        final String prefix = pathPrefix;
-        router.get(route).handler(ctx -> {
-            log.trace("🌐 Handler invoked for: {}", ctx.normalizedPath());
-            String normalisedPath = ctx.normalizedPath();
-            String path = normalisedPath.length() > prefix.length() ? normalisedPath.substring(prefix.length()) : "";
-            // Strip leading slash from path
-            if (path.startsWith("/")) {
-                path = path.substring(1);
-            }
-            if (path.isEmpty()) {
-                path = indexPage;
-            }
-
-            String resource = resourceRoot + "/" + path;
-            String contentType = MimeMapping.mimeTypeForFilename(path);
-
-            ctx.vertx()
-                    .executeBlocking(() -> swaggerModule.getResourceAsStream(resource))
-                    .compose(in -> {
-                        if (in == null) {
-                            return ctx.response().setStatusCode(404).end();
-                        }
-                        var response = ctx.response().setChunked(true).putHeader("content-type", contentType);
-                        if (cacheEnabled) {
-                            response.putHeader("cache-control", "public, max-age=" + maxAge);
-                        }
-                        return writeChunks(ctx, in)
-                                .eventually(() -> ctx.vertx().executeBlocking(() -> {
-                                    in.close();
-                                    return null;
-                                }));
-                    })
-                    .onFailure(failure -> {
-                        // a client that went away, or a destroy that closed the connection, is not a server error
-                        if (!ctx.response().closed()) ctx.fail(failure);
-                    });
+        log.info("Registering Swagger UI route {} from resource root {}", route, resourceRoot);
+        router.get(route).handler(context -> {
+            String path = assetPath(context.normalizedPath(), prefix, indexPage);
+            serveAsset(context, resourceRoot + PATH_SEPARATOR + path, MimeMapping.mimeTypeForFilename(path),
+                    cacheControl);
         });
-
         return router;
+    }
+
+    private static String assetPath(String requestPath, String prefix, String indexPage) {
+        String path = requestPath.length() > prefix.length() ? requestPath.substring(prefix.length()) : "";
+        if (path.startsWith(PATH_SEPARATOR)) {
+            path = path.substring(PATH_SEPARATOR.length());
+        }
+        return path.isEmpty() ? indexPage : path;
+    }
+
+    private static void serveAsset(RoutingContext context, String resource, String contentType, String cacheControl) {
+        log.trace("Serving Swagger UI resource {}", resource);
+        context.vertx()
+                .executeBlocking(() -> SWAGGER_MODULE.getResourceAsStream(resource))
+                .compose(input -> {
+                    if (input == null) {
+                        return context.response().setStatusCode(404).end();
+                    }
+                    var response = context.response().setChunked(true).putHeader("content-type", contentType);
+                    if (cacheControl != null) {
+                        response.putHeader("cache-control", cacheControl);
+                    }
+                    return writeChunks(context, input)
+                            .eventually(() -> context.vertx().executeBlocking(() -> {
+                                input.close();
+                                return null;
+                            }));
+                })
+                .onFailure(failure -> {
+                    // Client disconnects and server shutdown can close an in-flight response.
+                    if (!context.response().closed()) {
+                        context.fail(failure);
+                    }
+                });
     }
 
     private static Future<Void> writeChunks(RoutingContext context, InputStream input) {
@@ -161,21 +144,21 @@ public class SwaggerUIRegistration implements VertxRouterConfigurator<SwaggerUIR
                                 .compose(ignored -> writeChunks(context, input)));
     }
 
-    private static String normalizeRoute(String route) {
-        String normalized = route == null ? "" : route.trim();
-        if (normalized.isEmpty()) {
-            normalized = DEFAULT_ROUTE;
+    private static String normalizeRoutePath(String route) {
+        if (route.isEmpty()) {
+            return DEFAULT_ROUTE;
         }
-        if (!normalized.startsWith("/")) {
-            normalized = "/" + normalized;
+        return route.startsWith(PATH_SEPARATOR) ? route : PATH_SEPARATOR + route;
+    }
+
+    private static String wildcardRoute(String route) {
+        if (route.endsWith(PATH_SEPARATOR)) {
+            return route + "*";
         }
-        if (normalized.endsWith("/")) {
-            return normalized + "*";
+        if (route.endsWith(ROUTE_WILDCARD)) {
+            return route;
         }
-        if (normalized.endsWith("/*")) {
-            return normalized;
-        }
-        return normalized + "/*";
+        return route + ROUTE_WILDCARD;
     }
 
     private static String readString(String key, String defaultValue) {
