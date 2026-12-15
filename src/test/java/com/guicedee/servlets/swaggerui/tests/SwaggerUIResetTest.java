@@ -29,7 +29,7 @@ public class SwaggerUIResetTest {
     private static final String[] KEYS = {
         "HTTP_HOST", "HTTP_PORT", "HTTP_ENABLED", "HTTPS_ENABLED", "GUICEDEE_DISCOVERY_MODE",
         "guicedee.swaggerui.enabled", "guicedee.swaggerui.route", "guicedee.swaggerui.cache.enabled",
-        "guicedee.swaggerui.indexPage"
+        "guicedee.swaggerui.cache.maxAgeSeconds", "guicedee.swaggerui.indexPage"
     };
 
     private static int freePort() throws Exception {
@@ -78,13 +78,17 @@ public class SwaggerUIResetTest {
             portC = freePort();
         } while (portC == portA || portC == portB);
         try (var client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3)).build()) {
-            // ---- A: /docs-a with caching
-            System.setProperty("guicedee.swaggerui.route", "/docs-a/*");
+            // A serves its index on a route configured with a trailing slash.
+            System.setProperty("guicedee.swaggerui.route", "/docs-a/");
             System.setProperty("guicedee.swaggerui.cache.enabled", "true");
+            System.setProperty("guicedee.swaggerui.cache.maxAgeSeconds", "invalid");
             start(portA);
-            var a = get(client, portA, "/docs-a/index.html");
+            var a = get(client, portA, "/docs-a/");
             assertEquals(200, a.statusCode());
-            assertTrue(a.headers().firstValue("cache-control").orElse("").contains("max-age"));
+            assertEquals("public, max-age=86400", a.headers().firstValue("cache-control").orElseThrow());
+            var explicitIndex = get(client, portA, "/docs-a/index.html");
+            assertEquals(200, explicitIndex.statusCode());
+            assertEquals(explicitIndex.body(), a.body());
             IGuiceContext.instance().destroy();
             assertRefused(portA);
 
