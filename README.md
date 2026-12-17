@@ -1,7 +1,7 @@
 # Guiced Swagger UI
 
 [![Build](https://github.com/GuicedEE/SwaggerUI/actions/workflows/build.yaml/badge.svg)](https://github.com/GuicedEE/SwaggerUI/actions/workflows/build.yaml)
-[![Maven Central](https://img.shields.io/maven-central/v/guiced.net/swagger-ui)](https://central.sonatype.com/artifact/guiced.net/swagger-ui)
+[![Maven Central](https://img.shields.io/maven-central/v/com.guicedee/swagger-ui)](https://central.sonatype.com/artifact/com.guicedee/swagger-ui)
 [![Snapshots](https://img.shields.io/badge/Snapshots-GitHub%20Packages-orange)](https://github.com/orgs/GuicedEE/packages)
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue)](https://www.apache.org/licenses/LICENSE-2.0)
 
@@ -18,7 +18,7 @@ Built on [Swagger UI](https://swagger.io/tools/swagger-ui/)   [Vert.x](https://
 
 ```xml
 <dependency>
-  <groupId>guiced.net</groupId>
+  <groupId>com.guicedee</groupId>
   <artifactId>swagger-ui</artifactId>
 </dependency>
 ```
@@ -27,7 +27,7 @@ Built on [Swagger UI](https://swagger.io/tools/swagger-ui/)   [Vert.x](https://
 <summary>Gradle (Kotlin DSL)</summary>
 
 ```kotlin
-implementation("guiced.net:swagger-ui:2.7.0-SNAPSHOT")
+implementation("com.guicedee:swagger-ui:2.7.0")
 ```
 </details>
 
@@ -35,7 +35,7 @@ implementation("guiced.net:swagger-ui:2.7.0-SNAPSHOT")
 >
 > ```xml
 > <dependency>
->   <groupId>guiced.net</groupId>
+>   <groupId>com.guicedee</groupId>
 >   <artifactId>openapi</artifactId>
 > </dependency>
 > ```
